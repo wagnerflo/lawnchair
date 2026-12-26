@@ -805,6 +805,10 @@
     <string name="force_widget_resize_label">Enforce widget resizing</string>
     <string name="force_widget_resize_description">Allow resizing of widgets that are constrained to a specific size</string>
 
+    <!-- Buttons on the widget resize frame -->
+    <string name="widget_edge_to_edge_enable">Extend widget to screen edges</string>
+    <string name="widget_edge_to_edge_disable">Keep widget within the grid</string>
+
     <string name="widget_unlimited_size_label">Remove size constraints</string>
     <string name="widget_unlimited_size_description">Remove the minimum and maximum size restrictions of widgets</string>
 

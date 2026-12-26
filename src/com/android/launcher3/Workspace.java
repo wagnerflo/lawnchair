@@ -190,6 +190,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     private int mAllAppsIconSize;
 
     private LayoutTransition mLayoutTransition;
+
+    // LC-Note: Last value passed to setClipChildren, see there. Clipping is on by default.
+    private boolean mClipChildrenRequested = true;
     @Thunk
     final WallpaperManager mWallpaperManager;
 
@@ -397,7 +400,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             // overhang of the previous / next page into the current page viewport.
             // We assume symmetrical padding in portrait mode.
             int maxInsets = Math.max(insets.left, insets.right);
-            int maxPadding = Math.max(grid.edgeMarginPx, padding.left + 1);
+            // LC-Note: Use twice the padding, as edge-to-edge widgets cover it on both pages.
+            int maxPadding = Math.max(grid.edgeMarginPx,
+                    Math.max(padding.left + 1, padding.left + padding.right));
             setPageSpacing(Math.max(maxInsets, maxPadding));
         }
 
@@ -667,6 +672,37 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         cl.setOnInterceptTouchListener(this);
         cl.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         super.onViewAdded(child);
+    }
+
+    @Override
+    public void onViewRemoved(View child) {
+        super.onViewRemoved(child);
+        updateClipChildren();
+    }
+
+    /**
+     * LC-Note: Never clip while there are edge-to-edge widgets, as they extend past the bounds of
+     * their page. The requested value is kept, and applies again once they are gone.
+     */
+    @Override
+    public void setClipChildren(boolean clipChildren) {
+        mClipChildrenRequested = clipChildren;
+        updateClipChildren();
+    }
+
+    /** LC-Note: To be called when edge-to-edge widgets were added or removed. */
+    void updateClipChildren() {
+        super.setClipChildren(mClipChildrenRequested && !hasEdgeToEdgeWidget());
+    }
+
+    private boolean hasEdgeToEdgeWidget() {
+        for (int i = 0; i < getChildCount(); i++) {
+            if (getChildAt(i) instanceof CellLayout page
+                    && page.getShortcutsAndWidgets().hasEdgeToEdgeWidget()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
