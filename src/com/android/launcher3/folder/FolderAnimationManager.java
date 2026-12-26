@@ -57,6 +57,7 @@ import java.util.List;
 
 import app.lawnchair.gestures.folder.CoverOpenAnimationParams;
 import app.lawnchair.gestures.folder.FolderCoverMode;
+import app.lawnchair.gestures.folder.FolderCustomIconMorph;
 import app.lawnchair.util.LawnchairUtilsKt;
 
 /**
@@ -292,6 +293,14 @@ public class FolderAnimationManager implements FolderAnimationCreator {
         int midDuration = mDuration / 2;
         Animator z = getAnimator(mFolder, View.TRANSLATION_Z, -mFolder.getElevation(), 0);
         play(a, z, mIsOpening ? midDuration : 0, midDuration);
+
+        // LC-Note: Morph the custom icon, in sync with the shape and position of the folder
+        FolderCustomIconMorph iconMorph = FolderCustomIconMorph.create(mFolder, mIsOpening);
+        if (iconMorph != null) {
+            play(a, ObjectAnimator.ofFloat(iconMorph, FolderCustomIconMorph.PROGRESS,
+                    mIsOpening ? 0f : 1f, mIsOpening ? 1f : 0f));
+            a.addListener(iconMorph);
+        }
 
         // Store clip variables.
         // Because {@link #onAnimationStart} and {@link #onAnimationEnd} callbacks are sent to
