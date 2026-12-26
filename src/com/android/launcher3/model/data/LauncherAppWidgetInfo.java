@@ -46,6 +46,12 @@ public class LauncherAppWidgetInfo extends ItemInfo {
 
     public static final int OPTION_SEARCH_WIDGET = 1;
 
+    /**
+     * LC-Note: The widget extends past the grid up to the screen edges, see EdgeToEdgeWidget.
+     * Uses a high bit to stay clear of options added by AOSP.
+     */
+    public static final int OPTION_EDGE_TO_EDGE = 1 << 16;
+
 
     public static final int RESTORE_COMPLETED = 0;
 

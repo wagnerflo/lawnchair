@@ -46,6 +46,7 @@ import com.android.launcher3.widget.NavigableAppWidgetHostView;
 import app.lawnchair.preferences2.PreferenceCacheExtensionsKt;
 
 import app.lawnchair.preferences2.PreferenceManager2;
+import app.lawnchair.widget.EdgeToEdgeWidget;
 
 public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.FolderIconParent {
     static final String TAG = "ShortcutAndWidgetContainer";
@@ -72,6 +73,12 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
     public boolean mHasOnLayoutBeenCalled = false;
 
     private final PreferenceManager2 mPreferenceManager2;
+
+    // LC-Note: Edge-to-edge widgets are drawn and touchable outside of the bounds of this view.
+    private final Rect mEdgeToEdgeInsets = new Rect();
+    private boolean mHasEdgeToEdgeWidget = false;
+    private boolean mAllowWidgetOverlap = false;
+
     @Nullable
     private TranslationProvider mTranslationProvider = null;
 
@@ -87,10 +94,76 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        boolean mAllowWidgetOverlap = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getAllowWidgetOverlap());
+        mAllowWidgetOverlap = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getAllowWidgetOverlap());
         setClipChildren(!mAllowWidgetOverlap);
         setClipToPadding(!mAllowWidgetOverlap);
-        setClipToOutline(!mAllowWidgetOverlap);
+        setClipToOutline(!mAllowWidgetOverlap && !mHasEdgeToEdgeWidget);
+    }
+
+    /** LC-Note: Whether any widget extends past the grid, see {@link EdgeToEdgeWidget}. */
+    public boolean hasEdgeToEdgeWidget() {
+        return mHasEdgeToEdgeWidget;
+    }
+
+    private boolean isEdgeToEdgeWidget(View child) {
+        return mContainerType == WORKSPACE && child instanceof NavigableAppWidgetHostView
+                && EdgeToEdgeWidget.isEnabled(child);
+    }
+
+    private void updateHasEdgeToEdgeWidget() {
+        boolean hasEdgeToEdgeWidget = false;
+        for (int i = 0; i < getChildCount() && !hasEdgeToEdgeWidget; i++) {
+            hasEdgeToEdgeWidget = isEdgeToEdgeWidget(getChildAt(i));
+        }
+        if (mHasEdgeToEdgeWidget == hasEdgeToEdgeWidget) return;
+        mHasEdgeToEdgeWidget = hasEdgeToEdgeWidget;
+        // Without a background, the outline equals the bounds of this view
+        setClipToOutline(!mAllowWidgetOverlap && !hasEdgeToEdgeWidget);
+        if (hasEdgeToEdgeWidget) {
+            // Layers are clipped to the bounds as well, see CellLayout#enableHardwareLayer
+            setLayerType(LAYER_TYPE_NONE, null);
+        }
+        if (getParent() instanceof CellLayout page
+                && page.getParent() instanceof Workspace<?> workspace) {
+            workspace.updateClipChildren();
+        }
+    }
+
+    private Rect getWidgetInsets(View child, CellLayoutLayoutParams lp, DeviceProfile dp) {
+        if (!isEdgeToEdgeWidget(child)) return dp.widgetPadding;
+        EdgeToEdgeWidget.getInsets(this, dp, lp, mCellWidth, mCellHeight, mCountX, mCountY,
+                mBorderSpace, invertLayoutHorizontally(), mEdgeToEdgeInsets);
+        return mEdgeToEdgeInsets;
+    }
+
+    /** LC-Note: Drawing with alpha would otherwise clip to the bounds of this view. */
+    @Override
+    public boolean hasOverlappingRendering() {
+        return !mHasEdgeToEdgeWidget && super.hasOverlappingRendering();
+    }
+
+    /**
+     * LC-Note: Used by the framework to find the touched child, so that the parts of edge-to-edge
+     * widgets outside of the bounds of this view receive touches.
+     */
+    @Override
+    public boolean pointInView(float localX, float localY, float slop) {
+        return super.pointInView(localX, localY, slop)
+                || isPointInEdgeToEdgeWidget(localX, localY);
+    }
+
+    /** LC-Note: Whether the point, in local coordinates, is inside of an edge-to-edge widget. */
+    public boolean isPointInEdgeToEdgeWidget(float localX, float localY) {
+        if (!mHasEdgeToEdgeWidget) return false;
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child.getVisibility() == VISIBLE && isEdgeToEdgeWidget(child)
+                    && localX >= child.getLeft() && localX < child.getRight()
+                    && localY >= child.getTop() && localY < child.getBottom()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void setCellDimensions(int cellWidth, int cellHeight, int countX, int countY,
@@ -123,6 +196,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         int widthSpecSize = MeasureSpec.getSize(widthMeasureSpec);
         int heightSpecSize = MeasureSpec.getSize(heightMeasureSpec);
         setMeasuredDimension(widthSpecSize, heightSpecSize);
+        updateHasEdgeToEdgeWidget();
 
         for (int i = 0; i < count; i++) {
             View child = getChildAt(i);
@@ -150,7 +224,8 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
             DeviceProfile profile = mActivity.getDeviceProfile();
             final PointF appWidgetScale = profile.getAppWidgetScale((ItemInfo) child.getTag());
             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    appWidgetScale.x, appWidgetScale.y, mBorderSpace, profile.widgetPadding);
+                    appWidgetScale.x, appWidgetScale.y, mBorderSpace,
+                    getWidgetInsets(child, lp, profile));
         } else {
             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
                     mBorderSpace);
@@ -175,7 +250,8 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         if (child instanceof NavigableAppWidgetHostView) {
             final PointF appWidgetScale = dp.getAppWidgetScale((ItemInfo) child.getTag());
             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    appWidgetScale.x, appWidgetScale.y, mBorderSpace, dp.widgetPadding);
+                    appWidgetScale.x, appWidgetScale.y, mBorderSpace,
+                    getWidgetInsets(child, lp, dp));
         } else if (isChildQsb(child)) {
             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
                     mBorderSpace);

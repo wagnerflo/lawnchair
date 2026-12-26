@@ -58,6 +58,7 @@ import app.lawnchair.preferences2.PreferenceCacheExtensionsKt;
 import app.lawnchair.preferences2.PreferenceManager2;
 import app.lawnchair.theme.color.tokens.ColorTokens;
 import app.lawnchair.theme.drawable.DrawableTokens;
+import app.lawnchair.widget.EdgeToEdgeWidget;
 
 public class AppWidgetResizeFrame extends AbstractFloatingView implements View.OnKeyListener {
     private static final int SNAP_DURATION_MS = 150;
@@ -92,6 +93,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
     private CellLayout mCellLayout;
     private DragLayer mDragLayer;
     private ImageButton mReconfigureButton;
+    private ImageButton mEdgeToEdgeButton; // LC-Note: See EdgeToEdgeWidget
 
     private final int mBackgroundPadding;
     private final int mTouchTargetWidth;
@@ -364,6 +366,13 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             }
         }
 
+        mEdgeToEdgeButton = findViewById(R.id.widget_edge_to_edge_button);
+        if (mCellLayout.getParent() instanceof Workspace) {
+            mEdgeToEdgeButton.setVisibility(VISIBLE);
+            mEdgeToEdgeButton.setOnClickListener(view -> toggleEdgeToEdge());
+            updateEdgeToEdgeButton();
+        }
+
         if (FeatureFlags.ENABLE_WIDGET_TRANSITION_FOR_RESIZING.get()) {
             mWidgetView.setCellChildViewPreLayoutListener(mCellChildViewPreLayoutListener);
             mWidgetViewOldRect.set(mWidgetView.getLeft(), mWidgetView.getTop(),
@@ -400,6 +409,26 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         mWidgetView.addOnLayoutChangeListener(mWidgetViewLayoutListener);
     }
 
+    /** LC-Note: Toggles whether the widget extends past the grid up to the screen edges. */
+    private void toggleEdgeToEdge() {
+        LauncherAppWidgetInfo info = (LauncherAppWidgetInfo) mWidgetView.getTag();
+        info.options ^= LauncherAppWidgetInfo.OPTION_EDGE_TO_EDGE;
+        mLauncher.getModelWriter().updateItemInDatabase(info);
+        updateEdgeToEdgeButton();
+        mWidgetView.requestLayout();
+        post(() -> snapToWidget(true));
+    }
+
+    private void updateEdgeToEdgeButton() {
+        boolean enabled = EdgeToEdgeWidget.isEnabled(mWidgetView);
+        mEdgeToEdgeButton.setImageResource(enabled
+                ? R.drawable.widget_edge_to_edge_button_on
+                : R.drawable.widget_edge_to_edge_button_off);
+        mEdgeToEdgeButton.setContentDescription(getContext().getString(enabled
+                ? R.string.widget_edge_to_edge_disable
+                : R.string.widget_edge_to_edge_enable));
+    }
+
     public boolean beginResizeIfPointInRegion(int x, int y) {
         mLeftBorderActive = (x < mTouchTargetWidth) && mHorizontalResizeActive;
         mRightBorderActive = (x > getWidth() - mTouchTargetWidth) && mHorizontalResizeActive;
@@ -432,9 +461,11 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         mBaselineX.set(getLeft(), getRight());
 
         if (mTopBorderActive) {
-            mDeltaYRange.set(-getTop(), getHeight() - 2 * mTouchTargetWidth);
+            // LC-Note: Include 0, as the frame of edge-to-edge widgets overhangs the screen.
+            mDeltaYRange.setIncludingZero(-getTop(), getHeight() - 2 * mTouchTargetWidth);
         } else if (mBottomBorderActive) {
-            mDeltaYRange.set(2 * mTouchTargetWidth - getHeight(), mDragLayer.getHeight() - getBottom());
+            mDeltaYRange.setIncludingZero(2 * mTouchTargetWidth - getHeight(),
+                    mDragLayer.getHeight() - getBottom());
         } else {
             mDeltaYRange.set(0, 0);
         }
@@ -713,6 +744,18 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             mBottomTouchRegionAdjustment = 0;
         }
 
+        // LC-Note: Keep the bottom touch area and button above the navigation bar.
+        int navBarOverlap = 0;
+        if (EdgeToEdgeWidget.isEnabled(mWidgetView)) {
+            int bottomInset = mLauncher.getDeviceProfile().getInsets().bottom;
+            int widgetBottom = newY + newHeight - mBackgroundPadding;
+            navBarOverlap = Math.max(0, widgetBottom - (mDragLayer.getHeight() - bottomInset));
+            if (navBarOverlap > 0) {
+                mBottomTouchRegionAdjustment -= bottomInset;
+            }
+        }
+        mReconfigureButton.setTranslationY(-navBarOverlap);
+
         final DragLayer.LayoutParams lp = (DragLayer.LayoutParams) getLayoutParams();
         final CellLayout pairedCellLayout;
         if (mCellLayout.getParent() instanceof Workspace) {
@@ -787,10 +830,10 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         return false;
     }
 
-    private boolean isTouchOnReconfigureButton(MotionEvent ev) {
+    private boolean isTouchOnButton(MotionEvent ev, View button) {
         int xFrame = (int) ev.getX() - getLeft();
         int yFrame = (int) ev.getY() - getTop();
-        mReconfigureButton.getHitRect(sTmpRect);
+        button.getHitRect(sTmpRect);
         return sTmpRect.contains(xFrame, yFrame);
     }
 
@@ -818,12 +861,16 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
 
     @Override
     public boolean onControllerInterceptTouchEvent(MotionEvent ev) {
+        // LC-Note: Checked first, as the button partly overlaps the touch area of the handles.
+        if (isTouchOnButton(ev, mEdgeToEdgeButton)) {
+            return false;
+        }
         if (ev.getAction() == MotionEvent.ACTION_DOWN && handleTouchDown(ev)) {
             return true;
         }
         // Keep the resize frame open but let a click on the reconfigure button fall through to the
         // button's OnClickListener.
-        if (isTouchOnReconfigureButton(ev)) {
+        if (isTouchOnButton(ev, mReconfigureButton)) {
             return false;
         }
         close(false);

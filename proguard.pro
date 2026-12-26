@@ -33,6 +33,11 @@
     public void onAnimationFinished(...);
 }
 
+# Overrides a hidden method of View, which R8 may not know about and remove as unused
+-keepclassmembers class com.android.launcher3.** extends android.view.View {
+    public boolean pointInView(float, float, float);
+}
+
 # Keep Android 17 (API 37) 2-arg IOnBackInvokedCallback.onBackStarted overload
 -keepclassmembers class * extends android.window.IOnBackInvokedCallback$Stub {
     public void onBackStarted(android.window.BackMotionEvent, boolean);

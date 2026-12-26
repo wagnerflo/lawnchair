@@ -86,5 +86,19 @@
             android:visibility="gone"
             android:contentDescription="@string/widget_reconfigure_button_content_description" />
 
+        <!-- LC-Note: Toggles whether the widget extends to the screen edges -->
+        <ImageButton
+            android:id="@+id/widget_edge_to_edge_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/widget_reconfigure_button_padding"
+            android:layout_gravity="top|start"
+            android:layout_marginTop="@dimen/widget_reconfigure_button_margin"
+            android:layout_marginStart="@dimen/widget_reconfigure_button_margin"
+            android:src="@drawable/widget_edge_to_edge_button_off"
+            android:background="?android:attr/selectableItemBackground"
+            android:visibility="gone"
+            android:contentDescription="@string/widget_edge_to_edge_enable" />
+
     </FrameLayout>
 </com.android.launcher3.AppWidgetResizeFrame>

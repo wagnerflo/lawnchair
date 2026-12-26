@@ -394,7 +394,21 @@ public class CellLayout extends ViewGroup {
                 || (mInterceptTouchListener != null && mInterceptTouchListener.onTouch(this, ev));
     }
 
+    /**
+     * LC-Note: Let touches reach the parts of edge-to-edge widgets outside of this view, see
+     * {@link ShortcutAndWidgetContainer#pointInView(float, float, float)}.
+     */
+    @Override
+    public boolean pointInView(float localX, float localY, float slop) {
+        return super.pointInView(localX, localY, slop)
+                || mShortcutsAndWidgets.isPointInEdgeToEdgeWidget(
+                        localX - mShortcutsAndWidgets.getLeft(),
+                        localY - mShortcutsAndWidgets.getTop());
+    }
+
     public void enableHardwareLayer(boolean hasLayer) {
+        // LC-Note: A layer would cut off edge-to-edge widgets at the bounds of the grid.
+        hasLayer &= !mShortcutsAndWidgets.hasEdgeToEdgeWidget();
         mShortcutsAndWidgets.setLayerType(hasLayer ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE, sPaint);
     }
 
