@@ -282,6 +282,11 @@ android {
             isDefault true
         }
 
+        wagnerflo {
+            applicationId 'app.lawnchair.wagnerflo'
+            dimension "channel"
+        }
+
         configureEach {
             resValue("string", "launcher_component", "${applicationId}/app.lawnchair.LawnchairLauncher")
         }
@@ -319,6 +324,10 @@ android {
             manifest.srcFile "github/AndroidManifest.xml"
         }
 
+        wagnerflo {
+            manifest.srcFile "github/AndroidManifest.xml"
+        }
+
         nightly {
             manifest.srcFile "nightly/AndroidManifest.xml"
             res.srcDirs = ["nightly/res"]
@@ -336,6 +345,10 @@ android {
             manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
         }
 
+        lawnWithQuickstepWagnerflo {
+            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
+        }
+
         withQuickstep {
             res.srcDirs = ['quickstep/res', 'quickstep/recents_ui_overrides/res']
             java.srcDirs = ['quickstep/src', 'quickstep/dagger', 'quickstep/recents_ui_overrides/src', 'quickstep/src_protolog']
@@ -346,6 +359,11 @@ android {
 }
 
 androidComponents {
+    onVariants(selector().withFlavor("channel", "wagnerflo")) { variant ->
+        variant.resValues.put(
+            variant.makeResValueKey("string", "derived_app_name"),
+            new com.android.build.api.variant.ResValue("Lawnchair (wagnerflo)", null))
+    }
     onVariants(selector().all()) { variant ->
         def channel = variant.productFlavors.last().second
         variant.outputs.forEach { output ->
