@@ -48,6 +48,7 @@ import com.android.launcher3.folder.ClippedFolderIconLayoutRule.MAX_NUM_ITEMS_IN
 import com.android.launcher3.util.MultiPropertyFactory
 import com.android.launcher3.util.MultiPropertyFactory.MULTI_PROPERTY_VALUE
 
+import app.lawnchair.gestures.folder.FolderCustomIconMorph
 import app.lawnchair.util.getFolderAnimDurationDelta
 
 /** Holder for Animators created from [FolderAnimationSpringBuilderManager] */
@@ -96,6 +97,24 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 addWallpaperZoomAnimator(folder.context, animatorSet, folderAnimData.isOpening, it)
             }
             iconAnimData.forEach { addContentIconAnimators(folder.context, animatorSet, it) }
+
+            // LC-Note: Morph the custom icon, in sync with the shape and position of the folder
+            FolderCustomIconMorph.create(folder, folderAnimData.isOpening)?.let { morph ->
+                playSpringAnimation(
+                    context = folder.context,
+                    animatorSet = animatorSet,
+                    isOpening = folderAnimData.isOpening,
+                    startDelay = 0,
+                    stiffness = STIFFNESS_SHAPE_POSITION,
+                    damping = DAMPING_SHAPE_POSITION,
+                    startValue = 0f,
+                    endValue = 1f,
+                    minVisibleChange = MIN_VISIBLE_CHANGE_SCALE,
+                    property = FolderCustomIconMorph.PROGRESS,
+                    view = morph,
+                )
+                animatorSet.addListener(morph)
+            }
 
             // LC-Note: Custom folder animation duration
             val delta = getFolderAnimDurationDelta(folder.context)

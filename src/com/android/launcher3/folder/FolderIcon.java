@@ -723,7 +723,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     private final Rect mFolderIconBounds = new Rect();
 
     /** LC: the area of an app icon at the position of this folder, top-aligned and centered. */
-    private Rect getFolderIconBounds() {
+    public Rect getFolderIconBounds() {
         int iconSize = mActivity.getDeviceProfile().iconSizePx;
         int left = (getWidth() - iconSize) / 2;
         int top = getPaddingTop();
